@@ -1,0 +1,6 @@
+{
+  "name": "EXE2APK AI",
+  "description": "AI-assisted Windows-to-Android migration studio: PE header compatibility analysis, source-code migration planning, Kotlin/Compose WebView wrapper generation, and build workflow exports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

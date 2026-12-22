@@ -1,0 +1,206 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User-owned editable profile preferences. Never stores API keys or credentials.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name (1-60 chars)."
+        },
+        "organization": {
+          "type": "string",
+          "description": "Optional team or company name (0-80 chars)."
+        },
+        "preferredBuildRoute": {
+          "type": "string",
+          "enum": ["LOCAL_GRADLE", "GITHUB_ACTIONS"],
+          "description": "Default Android APK build route preference."
+        },
+        "bio": {
+          "type": "string",
+          "description": "Optional short note or role (0-200 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "preferredBuildRoute", "createdAt", "updatedAt"]
+    },
+    "MigrationProject": {
+      "title": "MigrationProject",
+      "description": "User-owned EXE compatibility analysis, source-code migration plan, or Web-to-APK wrapper project record.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the project owner."
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title of the migration project (1-100 chars)."
+        },
+        "workflow": {
+          "type": "string",
+          "enum": ["EXE_ANALYSIS", "SOURCE_REBUILD", "WEB_TO_APK"],
+          "description": "Selected migration workflow."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ANALYZED", "PLAN_READY", "PROJECT_PACKAGED", "DEMO", "ERROR"],
+          "description": "Current processing state of the project."
+        },
+        "sourceFileName": {
+          "type": "string",
+          "description": "Sanitized original filename or target URL label."
+        },
+        "sourceFileSizeBytes": {
+          "type": "integer",
+          "description": "Validated source size in bytes."
+        },
+        "sha256Hash": {
+          "type": "string",
+          "description": "SHA-256 digest of the inspected file when available."
+        },
+        "architecture": {
+          "type": "string",
+          "description": "Detected binary architecture, source stack, or WebView target."
+        },
+        "compatibilityLevel": {
+          "type": "string",
+          "description": "High-level compatibility verdict label."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Concise human-readable report summary."
+        },
+        "highlights": {
+          "type": "string",
+          "description": "Optional key bullet findings newline-separated."
+        },
+        "aiReport": {
+          "type": "string",
+          "description": "Gemini AI migration analysis or Winlator/Wine guidance text."
+        },
+        "demoSample": {
+          "type": "boolean",
+          "description": "True only when explicitly seeded as labeled DEMO sample data."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "workflow",
+        "status",
+        "sourceFileName",
+        "sourceFileSizeBytes",
+        "demoSample",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BuildJob": {
+      "title": "BuildJob",
+      "description": "Exported Gradle build guide or GitHub Actions workflow record. Never reports APK success without a real artifact.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "projectId": {
+          "type": "string",
+          "description": "Associated MigrationProject document ID."
+        },
+        "projectTitle": {
+          "type": "string",
+          "description": "Display title of the associated project."
+        },
+        "route": {
+          "type": "string",
+          "enum": ["LOCAL_GRADLE", "GITHUB_ACTIONS"],
+          "description": "Supported Android APK build route."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["GUIDE_READY", "WORKFLOW_EXPORTED", "AWAITING_ARTIFACT", "FAILED"],
+          "description": "Build route status without fabricated artifact claims."
+        },
+        "packageName": {
+          "type": "string",
+          "description": "Target Android applicationId."
+        },
+        "appName": {
+          "type": "string",
+          "description": "Target Android launcher label."
+        },
+        "artifactNote": {
+          "type": "string",
+          "description": "Explanation of where real APK/AAB artifacts are produced."
+        },
+        "demoSample": {
+          "type": "boolean",
+          "description": "True only when explicitly seeded as labeled DEMO sample data."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "projectId",
+        "projectTitle",
+        "route",
+        "status",
+        "packageName",
+        "appName",
+        "demoSample",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and default migration preferences."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/MigrationProject" },
+      "description": "Per-user migration analysis and generator project history."
+    },
+    "/users/{userId}/buildJobs/{jobId}": {
+      "schema": { "$ref": "#/entities/BuildJob" },
+      "description": "Per-user exported build guides and GitHub Actions workflow jobs."
+    }
+  }
+}

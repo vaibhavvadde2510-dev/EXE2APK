@@ -1,0 +1,177 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidWorkflow(w) {
+      return w in ['EXE_ANALYSIS', 'SOURCE_REBUILD', 'WEB_TO_APK'];
+    }
+
+    function isValidProjectStatus(s) {
+      return s in ['ANALYZED', 'PLAN_READY', 'PROJECT_PACKAGED', 'DEMO', 'ERROR'];
+    }
+
+    function isValidBuildRoute(r) {
+      return r in ['LOCAL_GRADLE', 'GITHUB_ACTIONS'];
+    }
+
+    function isValidBuildStatus(s) {
+      return s in ['GUIDE_READY', 'WORKFLOW_EXPORTED', 'AWAITING_ARTIFACT', 'FAILED'];
+    }
+
+    function isValidMigrationProject(data) {
+      return data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.workflow is string && isValidWorkflow(data.workflow) &&
+        data.status is string && isValidProjectStatus(data.status) &&
+        data.sourceFileName is string && data.sourceFileName.size() >= 1 && data.sourceFileName.size() <= 200 &&
+        data.sourceFileSizeBytes is int && data.sourceFileSizeBytes >= 0 && data.sourceFileSizeBytes <= 524288000 &&
+        data.demoSample is bool &&
+        (!('sha256Hash' in data) || (data.sha256Hash is string && data.sha256Hash.size() <= 128)) &&
+        (!('architecture' in data) || (data.architecture is string && data.architecture.size() <= 64)) &&
+        (!('compatibilityLevel' in data) || (data.compatibilityLevel is string && data.compatibilityLevel.size() <= 64)) &&
+        (!('summary' in data) || (data.summary is string && data.summary.size() <= 2000)) &&
+        (!('highlights' in data) || (data.highlights is string && data.highlights.size() <= 4000)) &&
+        (!('aiReport' in data) || (data.aiReport is string && data.aiReport.size() <= 20000));
+    }
+
+    function isValidBuildJob(data) {
+      return data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+        data.projectId is string && isValidId(data.projectId) &&
+        data.projectTitle is string && data.projectTitle.size() >= 1 && data.projectTitle.size() <= 100 &&
+        data.route is string && isValidBuildRoute(data.route) &&
+        data.status is string && isValidBuildStatus(data.status) &&
+        data.packageName is string && data.packageName.size() >= 3 && data.packageName.size() <= 120 &&
+        data.appName is string && data.appName.size() >= 1 && data.appName.size() <= 60 &&
+        data.demoSample is bool &&
+        (!('artifactNote' in data) || (data.artifactNote is string && data.artifactNote.size() <= 400));
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        data.preferredBuildRoute is string && isValidBuildRoute(data.preferredBuildRoute) &&
+        (!('organization' in data) || (data.organization is string && data.organization.size() <= 80)) &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 200));
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false; // Never allow listing other users' profiles
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll(['userId', 'displayName', 'preferredBuildRoute', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'organization', 'preferredBuildRoute', 'bio', 'createdAt', 'updatedAt']) &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'organization', 'preferredBuildRoute', 'bio', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    match /users/{userId}/projects/{projectId} {
+      allow get: if isOwner(userId) && isValidId(projectId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(projectId) &&
+        incoming().keys().hasAll([
+          'userId', 'title', 'workflow', 'status',
+          'sourceFileName', 'sourceFileSizeBytes', 'demoSample',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'title', 'workflow', 'status',
+          'sourceFileName', 'sourceFileSizeBytes', 'demoSample',
+          'sha256Hash', 'architecture', 'compatibilityLevel',
+          'summary', 'highlights', 'aiReport',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        isValidMigrationProject(incoming());
+
+      allow update: if isOwner(userId) &&
+        isValidId(projectId) &&
+        isValidMigrationProject(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().workflow == existing().workflow &&
+        incoming().demoSample == existing().demoSample &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'status', 'compatibilityLevel', 'summary', 'highlights', 'aiReport', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(projectId);
+    }
+
+    match /users/{userId}/buildJobs/{jobId} {
+      allow get: if isOwner(userId) && isValidId(jobId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(jobId) &&
+        incoming().keys().hasAll([
+          'userId', 'projectId', 'projectTitle', 'route', 'status',
+          'packageName', 'appName', 'demoSample', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'projectId', 'projectTitle', 'route', 'status',
+          'packageName', 'appName', 'artifactNote', 'demoSample',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        isValidBuildJob(incoming());
+
+      allow update: if isOwner(userId) &&
+        isValidId(jobId) &&
+        isValidBuildJob(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().projectId == existing().projectId &&
+        incoming().route == existing().route &&
+        incoming().demoSample == existing().demoSample &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'artifactNote', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(jobId);
+    }
+  }
+}
